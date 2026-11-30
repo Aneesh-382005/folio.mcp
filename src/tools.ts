@@ -15,7 +15,7 @@ type RegisterToolsOptions = {
 };
 
 const repoDetailSchema = {
-  repo: z.string().min(1).describe('Repository name or owner/name, for example folio-mcp or Aneesh-382005/folio-mcp'),
+  repo: z.string().min(1).describe(`Repository name or owner/name, for example folio-mcp or ${appConfig.github.username}/folio-mcp`),
   owner: z.string().optional().describe('Optional owner or organization when repo is just a short name'),
   detail_level: z
     .enum(['summary', 'standard', 'deep'])

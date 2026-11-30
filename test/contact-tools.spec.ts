@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sendMessageViaResend } from '../src/contact-tools.js';
+import { appConfig } from '../src/config';
 
 type StoredValue = {
   value: string;
@@ -56,7 +57,7 @@ describe('sendMessageViaResend', () => {
       }
     );
 
-    expect(result.message).toContain('Message sent to Aneesh from Jordan Lee.');
+    expect(result.message).toContain(`Message sent to ${appConfig.profile.name} from Jordan Lee.`);
     expect(fetchFn).toHaveBeenCalledTimes(1);
 
     const firstCall = fetchFn.mock.calls[0];
@@ -71,7 +72,7 @@ describe('sendMessageViaResend', () => {
 
     const body = JSON.parse(String(requestInit.body));
     expect(body.from).toContain('onboarding@resend.dev');
-    expect(body.to).toEqual(['aneesh.grover03@gmail.com']);
+    expect(body.to).toEqual([appConfig.contact.inboxEmail]);
     expect(body.reply_to).toBe('jordan@example.com');
     expect(body.text).toContain('From: Jordan Lee');
     expect(body.text).toContain('Reply-to email: jordan@example.com');

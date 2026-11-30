@@ -207,7 +207,7 @@ export async function sendMessageViaResend(input: SendMessageInput, dependencies
 
   return {
     success: true,
-    message: `Message sent to Aneesh from ${input.sender_name}.`,
+    message: `Message sent to ${appConfig.profile.name} from ${input.sender_name}.`,
     messageId: responseBody?.id ?? null,
     recipient: appConfig.contact.inboxEmail,
     sender_name: input.sender_name,

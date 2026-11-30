@@ -32,7 +32,7 @@ export const appConfig = {
     getProfile: {
       title: 'Profile',
       description:
-        'Use this tool to retrieve minimal portfolio and contact information for Aneesh Grover. Returns the GitHub profile link, portfolio link, resume link, and LinkedIn link when available. Keep it lightweight for quick LLM lookups.'
+        `Use this tool to retrieve minimal portfolio and contact information for ${displayName}. Returns the GitHub profile link, portfolio link, resume link, and LinkedIn link when available. Keep it lightweight for quick LLM lookups.`
       ,
       returns: 'Static profile and contact links.',
       exampleInput: null,
@@ -41,7 +41,7 @@ export const appConfig = {
     getRecentWork: {
       title: 'Recent Work',
       description:
-        'Use this tool to retrieve recent public GitHub repositories actively worked on by Aneesh Grover (Aneesh-382005) within the last 12 months. Returns non-fork repositories with descriptions, technologies, topics, and activity metadata from personal and organization projects, plus recent pull requests (including open-source contributions) with the GitHub issues each one closes and the discussion on them, presented as contribution stories (problem, discussion, solution, outcome) that show motivation and design reasoning, not just what shipped. Useful for portfolio analysis, technical evaluation, and understanding current AI, infrastructure, or developer-tooling work.'
+        `Use this tool to retrieve recent public GitHub repositories actively worked on by ${displayName} (${githubUsername}) within the last 12 months. Returns non-fork repositories with descriptions, technologies, topics, and activity metadata from personal and organization projects, plus recent pull requests (including open-source contributions) with the GitHub issues each one closes and the discussion on them, presented as contribution stories (problem, discussion, solution, outcome) that show motivation and design reasoning, not just what shipped. Useful for portfolio analysis, technical evaluation, and understanding current AI, infrastructure, or developer-tooling work.`
       ,
       returns: 'Recent public repositories from the last 12 months with activity metadata.',
       exampleInput: null,
@@ -50,7 +50,7 @@ export const appConfig = {
     getRepoDetail: {
       title: 'Repo Detail',
       description:
-        'Use this tool to inspect one specific public repository for Aneesh Grover (Aneesh-382005). Choose detail_level based on how much context you need: summary for metadata only, standard for metadata plus languages and file tree, and deep for everything including README. Optional max_readme_chars and max_tree_entries can cap response size. Returns repository metadata, README when requested, languages, topics, stars, forks, open issues, last push time, file tree, and a machine-readable summary for deeper project analysis.'
+        `Use this tool to inspect one specific public repository for ${displayName} (${githubUsername}). Choose detail_level based on how much context you need: summary for metadata only, standard for metadata plus languages and file tree, and deep for everything including README. Optional max_readme_chars and max_tree_entries can cap response size. Returns repository metadata, README when requested, languages, topics, stars, forks, open issues, last push time, file tree, and a machine-readable summary for deeper project analysis.`
       ,
       returns: 'Repository metadata plus optional languages, tree, and README content.',
       exampleInput: {
@@ -83,7 +83,7 @@ export const appConfig = {
     sendMessage: {
       title: 'Send Message',
       description:
-        'Use this tool only when the user explicitly wants to send Aneesh a message from folio.mcp. Collect sender_name and message, plus optional context. Ask for reply_to_email only if the human intentionally wants a response by email. The message body must be 1000 characters or fewer, and this tool is for short contact requests, collaboration notes, or introductions.',
+        `Use this tool only when the user explicitly wants to send ${displayName} a message from folio.mcp. Collect sender_name and message, plus optional context. Ask for reply_to_email only if the human intentionally wants a response by email. The message body must be 1000 characters or fewer, and this tool is for short contact requests, collaboration notes, or introductions.`,
       returns: 'A success confirmation when the email is sent, or a graceful MCP error result when rate limited or when Resend fails.',
       exampleInput: {
         sender_name: 'Jordan Lee',
