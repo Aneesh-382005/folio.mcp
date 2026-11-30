@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type * as z from 'zod/v4';
+import { metric } from './metrics';
 
 export class ToolError extends Error {}
 
@@ -20,10 +21,14 @@ export function registerTool(server: McpServer, name: string, description: strin
   const handler = rest.pop() as (args: unknown) => Data | Promise<Data>;
 
   const callback = async (args: unknown) => {
+    const started = Date.now();
     try {
       const data = await handler(args);
-      return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
+      const text = JSON.stringify(data);
+      metric({ event: 'tool', name, status: 'ok', ms: Date.now() - started, bytes: new TextEncoder().encode(text).length });
+      return { content: [{ type: 'text', text }], structuredContent: data };
     } catch (err) {
+      metric({ event: 'tool', name, status: err instanceof ToolError ? 'tool_error' : 'crash', ms: Date.now() - started });
       if (err instanceof ToolError) return { isError: true, content: [{ type: 'text', text: err.message }] };
       throw err;
     }

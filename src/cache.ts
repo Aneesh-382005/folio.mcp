@@ -1,38 +1,49 @@
+import { waitUntil } from 'cloudflare:workers';
+import { metric } from './metrics';
+
+type CacheEntry<T> = { value: T; freshUntil: number };
+
+const STALE_SECONDS = 24 * 60 * 60;
+
 export async function withCache<T>(
   kv: KVNamespace | undefined,
   key: string,
-  ttlSeconds: number,
+  freshSeconds: number,
   fetcher: () => Promise<T>
 ): Promise<T> {
+  const started = Date.now();
+  const scope = key.split(':')[1] ?? key;
+  let entry: CacheEntry<T> | null = null;
+
   if (kv) {
     try {
-      const cached = await kv.get(key);
-      if (cached !== null) {
-        try {
-          return JSON.parse(cached) as T;
-        } catch (err) {
-          console.warn('[cache] malformed JSON for key', key, err);
-          // malformed cache entry, fall through to live fetch
-        }
-      }
+      const parsed = JSON.parse((await kv.get(key)) ?? 'null');
+      if (typeof parsed?.freshUntil === 'number') entry = parsed;
     } catch (err) {
       console.warn('[cache] GET failed', key, err);
-      // KV read failure, fall through to live fetch
     }
   }
 
-  const value = await fetcher();
-  const serialized = JSON.stringify(value);
+  const refresh = async () => {
+    const value = await fetcher();
+    const fresh: CacheEntry<T> = { value, freshUntil: Date.now() + freshSeconds * 1000 };
+    await kv?.put(key, JSON.stringify(fresh), { expirationTtl: STALE_SECONDS }).catch((err) => console.warn('[cache] PUT failed', key, err));
+    return value;
+  };
 
-  if (kv && serialized !== undefined) {
-    try {
-      await kv.put(key, serialized, { expirationTtl: ttlSeconds });
-    } catch {
-      console.warn('[cache] PUT failed', key);
-      // KV write failure, ignore and return the live result
-    }
+  if (entry && Date.now() < entry.freshUntil) {
+    metric({ event: 'cache', name: scope, status: 'hit', ms: Date.now() - started });
+    return entry.value;
   }
 
+  if (entry) {
+    waitUntil(refresh().catch((err) => console.warn('[cache] background refresh failed', key, err)));
+    metric({ event: 'cache', name: scope, status: 'stale', ms: Date.now() - started });
+    return entry.value;
+  }
+
+  const value = await refresh();
+  metric({ event: 'cache', name: scope, status: 'miss', ms: Date.now() - started });
   return value;
 }
 

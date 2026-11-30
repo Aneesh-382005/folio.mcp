@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchWithEtagCache } from '../src/cache';
+import { fetchWithEtagCache, withCache } from '../src/cache';
 
 type StoredValue = { value: string; expiration?: number };
 
@@ -90,5 +90,37 @@ describe('fetchWithEtagCache', () => {
     await fetchWithEtagCache(kv, 'k', 60, 'https://example.com', {}, fetchFn);
 
     expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('withCache', () => {
+  const entry = (value: unknown, freshUntil: number) => JSON.stringify({ value, freshUntil });
+
+  it('serves a stale entry immediately and refreshes it in the background', async () => {
+    const kv = new MockKv() as unknown as KVNamespace;
+    await kv.put('github:swr:a', entry('old', Date.now() - 1));
+    const fetcher = vi.fn(async () => 'new');
+
+    expect(await withCache(kv, 'github:swr:a', 60, fetcher)).toBe('old');
+    await vi.waitFor(async () => expect(JSON.parse((await kv.get('github:swr:a'))!).value).toBe('new'));
+    expect(await withCache(kv, 'github:swr:a', 60, fetcher)).toBe('new');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps serving the stale entry when the background refresh fails', async () => {
+    const kv = new MockKv() as unknown as KVNamespace;
+    await kv.put('github:swr:b', entry('old', Date.now() - 1));
+    const fetcher = vi.fn(async () => { throw new Error('GitHub down'); });
+
+    expect(await withCache(kv, 'github:swr:b', 60, fetcher)).toBe('old');
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(await withCache(kv, 'github:swr:b', 60, fetcher)).toBe('old');
+  });
+
+  it('treats an entry in the old unwrapped format as a miss', async () => {
+    const kv = new MockKv() as unknown as KVNamespace;
+    await kv.put('github:old:a', JSON.stringify({ username: 'x', pullRequests: [] }));
+
+    expect(await withCache(kv, 'github:old:a', 60, async () => 'fresh')).toBe('fresh');
   });
 });

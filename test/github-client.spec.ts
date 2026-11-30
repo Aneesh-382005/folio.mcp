@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { appConfig } from '../src/config';
 import { createGitHubClient } from '../src/github-client';
+
+const USER = appConfig.github.username;
 
 const GRAPHQL_URL = 'https://api.github.com/graphql';
 
@@ -20,7 +23,7 @@ describe('getRecentWork', () => {
                 nodes: [
                   {
                     name: 'folio-mcp',
-                    nameWithOwner: 'Aneesh-382005/folio-mcp',
+                    nameWithOwner: `${USER}/folio-mcp`,
                     description: 'A portfolio MCP server',
                     primaryLanguage: { name: 'TypeScript' },
                     repositoryTopics: { nodes: [{ topic: { name: 'mcp' } }] },
@@ -75,7 +78,7 @@ describe('getRecentWork', () => {
     });
 
     const client = createGitHubClient({
-      username: 'Aneesh-382005',
+      username: USER,
       githubToken: 'test-token',
       fetchFn: fetchFn as unknown as typeof fetch
     });
@@ -86,12 +89,12 @@ describe('getRecentWork', () => {
     expect(graphqlCalls).toHaveLength(1);
 
     const names = result.recentWork.map((repo) => repo.full_name);
-    expect(names).toContain('Aneesh-382005/folio-mcp');
+    expect(names).toContain(`${USER}/folio-mcp`);
     expect(names).toContain('some-org/org-repo');
 
     const orgRepo = result.recentWork.find((repo) => repo.full_name === 'some-org/org-repo');
     expect(orgRepo?.topics).toEqual([]);
-    const ownedRepo = result.recentWork.find((repo) => repo.full_name === 'Aneesh-382005/folio-mcp');
+    const ownedRepo = result.recentWork.find((repo) => repo.full_name === `${USER}/folio-mcp`);
     expect(ownedRepo?.topics).toEqual(['mcp']);
   });
 
@@ -125,7 +128,7 @@ describe('getRecentWork', () => {
                         author: { login: 'rami3l' },
                         comments: {
                           totalCount: 1,
-                          nodes: [{ author: { login: 'aneesh-382005' }, authorAssociation: 'CONTRIBUTOR', createdAt: '2026-08-11T07:06:06Z', body: "I'll take a shot at it." }]
+                          nodes: [{ author: { login: USER.toLowerCase() }, authorAssociation: 'CONTRIBUTOR', createdAt: '2026-07-01T12:00:00Z', body: "I'll take a shot at it." }]
                         },
                         repository: { nameWithOwner: 'rust-lang/rustup' }
                       }
@@ -151,7 +154,7 @@ describe('getRecentWork', () => {
                         createdAt: '2026-07-26T00:00:00Z',
                         closedAt: '2026-07-31T00:00:00Z',
                         body: 'Snap browsers cannot open file:// URLs.',
-                        author: { login: 'Aneesh-382005' },
+                        author: { login: USER },
                         comments: { totalCount: 0, nodes: [] },
                         repository: { nameWithOwner: 'rust-lang/rustup' }
                       }
@@ -170,7 +173,7 @@ describe('getRecentWork', () => {
     });
 
     const client = createGitHubClient({
-      username: 'Aneesh-382005',
+      username: USER,
       githubToken: 'test-token',
       fetchFn: fetchFn as unknown as typeof fetch
     });
@@ -198,6 +201,48 @@ describe('getRecentWork', () => {
     expect(pullRequests[1].linked_issues[0].arose_from_pr).toBeUndefined();
   });
 
+  it('counts a candidate comment as volunteering only when it came before the PR', async () => {
+    const pr = (commentAt: string) => ({
+      title: 'Fix', url: 'https://github.com/o/r/pull/2', state: 'MERGED', merged: true, createdAt: '2026-07-02T00:00:00Z', closedAt: '2026-07-03T00:00:00Z',
+      body: '', repository: { nameWithOwner: 'o/r' },
+      closingIssuesReferences: { nodes: [{
+        number: 1, title: 'Bug', url: 'https://github.com/o/r/issues/1', state: 'CLOSED', createdAt: '2026-06-30T00:00:00Z', closedAt: null, body: 'x',
+        author: { login: 'someone' }, repository: { nameWithOwner: 'o/r' },
+        comments: { totalCount: 1, nodes: [{ author: { login: USER }, authorAssociation: 'NONE', createdAt: commentAt, body: 'Fixed in #2' }] }
+      }] }
+    });
+    const origin = async (commentAt: string) => {
+      const fetchFn = async (input: string) => graphqlResponse(String(input) === GRAPHQL_URL
+        ? { data: { pullRequests: { nodes: [pr(commentAt)] }, user: { repositories: { nodes: [] }, organizations: { nodes: [] } } } }
+        : []);
+      const result = await createGitHubClient({ username: USER, githubToken: 't', fetchFn: fetchFn as unknown as typeof fetch }).getRecentWork();
+      return result.pullRequests[0].linked_issues[0].origin;
+    };
+
+    expect(await origin('2026-07-01T00:00:00Z')).toBe('volunteered');
+    expect(await origin('2026-07-03T00:00:00Z')).toBe('fixed');
+  });
+
+  it('shows an issue closed by several PRs once and points the later PRs at it', async () => {
+    const issue = {
+      number: 9, title: 'Bug', url: 'https://github.com/o/r/issues/9', state: 'CLOSED', createdAt: '2026-06-30T00:00:00Z', closedAt: null,
+      body: 'long report', author: { login: 'someone' }, repository: { nameWithOwner: 'o/r' },
+      comments: { totalCount: 1, nodes: [{ author: { login: 'someone' }, authorAssociation: 'NONE', createdAt: '2026-06-30T01:00:00Z', body: 'details' }] }
+    };
+    const pr = (n: number) => ({
+      title: `Attempt ${n}`, url: `https://github.com/o/r/pull/${n}`, state: 'CLOSED', merged: false, createdAt: '2026-07-02T00:00:00Z', closedAt: null,
+      body: '', repository: { nameWithOwner: 'o/r' }, closingIssuesReferences: { nodes: [issue] }
+    });
+    const fetchFn = async (input: string) => graphqlResponse(String(input) === GRAPHQL_URL
+      ? { data: { pullRequests: { nodes: [pr(11), pr(10)] }, user: { repositories: { nodes: [] }, organizations: { nodes: [] } } } }
+      : []);
+
+    const { pullRequests } = await createGitHubClient({ username: USER, githubToken: 't', fetchFn: fetchFn as unknown as typeof fetch }).getRecentWork();
+
+    expect(pullRequests[0].linked_issues[0]).toMatchObject({ summary: 'long report', comments: [expect.objectContaining({ body: 'details' })] });
+    expect(pullRequests[1].linked_issues[0]).toMatchObject({ number: 9, summary: null, comments: [], same_issue_as: 'https://github.com/o/r/pull/11' });
+  });
+
   it('falls back to REST fan-out when no token is present (GraphQL requires auth)', async () => {
     const fetchFn = vi.fn(async (input: string) => {
       const url = String(input);
@@ -206,11 +251,11 @@ describe('getRecentWork', () => {
         throw new Error('GraphQL should not be called without a token');
       }
 
-      if (url.includes('/users/Aneesh-382005/repos')) {
+      if (url.includes(`/users/${USER}/repos`)) {
         return graphqlResponse([
           {
             name: 'folio-mcp',
-            full_name: 'Aneesh-382005/folio-mcp',
+            full_name: `${USER}/folio-mcp`,
             description: 'A portfolio MCP server',
             language: 'TypeScript',
             topics: ['mcp'],
@@ -222,7 +267,7 @@ describe('getRecentWork', () => {
         ]);
       }
 
-      if (url.includes('/users/Aneesh-382005/orgs')) {
+      if (url.includes(`/users/${USER}/orgs`)) {
         return graphqlResponse([]);
       }
 
@@ -234,7 +279,7 @@ describe('getRecentWork', () => {
     });
 
     const client = createGitHubClient({
-      username: 'Aneesh-382005',
+      username: USER,
       fetchFn: fetchFn as unknown as typeof fetch
     });
 
@@ -242,7 +287,7 @@ describe('getRecentWork', () => {
 
     const graphqlCalls = fetchFn.mock.calls.filter(([input]) => String(input) === GRAPHQL_URL);
     expect(graphqlCalls).toHaveLength(0);
-    expect(result.recentWork.map((repo) => repo.full_name)).toContain('Aneesh-382005/folio-mcp');
+    expect(result.recentWork.map((repo) => repo.full_name)).toContain(`${USER}/folio-mcp`);
   });
 
   it('falls back to REST fan-out when the GraphQL query errors, even with a token', async () => {
@@ -253,11 +298,11 @@ describe('getRecentWork', () => {
         return graphqlResponse({ errors: [{ message: 'something went wrong' }] });
       }
 
-      if (url.includes('/users/Aneesh-382005/repos')) {
+      if (url.includes(`/users/${USER}/repos`)) {
         return graphqlResponse([
           {
             name: 'fallback-repo',
-            full_name: 'Aneesh-382005/fallback-repo',
+            full_name: `${USER}/fallback-repo`,
             description: 'Fetched via REST fallback',
             language: 'TypeScript',
             topics: [],
@@ -269,7 +314,7 @@ describe('getRecentWork', () => {
         ]);
       }
 
-      if (url.includes('/users/Aneesh-382005/orgs')) {
+      if (url.includes(`/users/${USER}/orgs`)) {
         return graphqlResponse([]);
       }
 
@@ -281,14 +326,14 @@ describe('getRecentWork', () => {
     });
 
     const client = createGitHubClient({
-      username: 'Aneesh-382005',
+      username: USER,
       githubToken: 'test-token',
       fetchFn: fetchFn as unknown as typeof fetch
     });
 
     const result = await client.getRecentWork();
 
-    expect(result.recentWork.map((repo) => repo.full_name)).toContain('Aneesh-382005/fallback-repo');
+    expect(result.recentWork.map((repo) => repo.full_name)).toContain(`${USER}/fallback-repo`);
   });
 
   it('does not leak private org repos: GraphQL query filters organization repositories to PUBLIC', async () => {
@@ -304,7 +349,7 @@ describe('getRecentWork', () => {
     });
 
     const client = createGitHubClient({
-      username: 'Aneesh-382005',
+      username: USER,
       githubToken: 'test-token',
       fetchFn: fetchFn as unknown as typeof fetch
     });
@@ -317,4 +362,17 @@ describe('getRecentWork', () => {
     const body = JSON.parse(String(init?.body));
     expect(body.query).toContain('privacy: PUBLIC');
   });
+
+  it('fetches events in parallel with GraphQL, so a cold call costs one round trip, not two', async () => {
+    const fetchFn = async (input: string) => {
+      await new Promise((r) => setTimeout(r, 100));
+      return graphqlResponse(String(input) === GRAPHQL_URL
+        ? { data: { pullRequests: { nodes: [] }, user: { repositories: { nodes: [] }, organizations: { nodes: [] } } } }
+        : []);
+    };
+    const started = Date.now();
+    await createGitHubClient({ username: USER, githubToken: 't', fetchFn: fetchFn as unknown as typeof fetch }).getRecentWork();
+    expect(Date.now() - started).toBeLessThan(180);
+  });
 });
+
