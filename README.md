@@ -7,11 +7,12 @@ Cloudflare Worker MCP server for portfolio, GitHub context, and the frontend sit
 - `get_profile` returns basic portfolio/contact links.
 - `get_recent_work` returns recent public GitHub work from the last 12 months.
 - `get_repo_detail` returns a selected repo in summary, standard, or deep mode.
-- `send_message` sends a short contact email to Aneesh(with the current config) through Resend with IP rate limiting.
+- `send_message` sends a short contact email to the configured inbox through Resend with IP rate limiting.
 
 ## Config
 
-- Edit `src/config.ts` for profile links, GitHub username, and tool descriptions.
+- Edit `src/config.ts` for your name, profile links, GitHub username, contact inbox, and tool descriptions.
+- Domains live in `siteDomains` in `src/config.ts`, not in the code. The first domain is used for links, and every `mcp.`, `www.` and `devlog.` subdomain of each listed domain is allowed by CORS (plus any `localhost` port for local dev). To switch domains, put the new one first and keep the old one in the list until clients that saved the old MCP URL have moved over.
 - Edit `src/tools.ts` if you want to change tool schemas or output text.
 - Edit `src/contact-tools.ts` if you want to change the email format or rate limiter.
 - Edit `src/github-client.ts` if you want to change GitHub fetching or caching.
@@ -21,6 +22,8 @@ Cloudflare Worker MCP server for portfolio, GitHub context, and the frontend sit
 
 - The static site lives in `frontend/`.
 - The Worker serves the frontend and the MCP endpoint from the same hostname.
+- `frontend/` has no personal details. Pages go through the Worker (`run_worker_first` in `wrangler.jsonc`), which fills in your name and links from `src/config.ts` (`src/site-pages.ts`). `app.js` and `styles.css` are served straight from static assets.
+- `/llms.txt` is built by the Worker from `src/config.ts` and the address it was called on, so it stays correct after a domain change or in a fork.
 - The UI loads tool metadata from `GET /tools` on the same origin.
 
 ## Local dev

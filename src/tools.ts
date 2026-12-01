@@ -21,7 +21,7 @@ const repoDetailSchema = {
     .enum(['summary', 'standard', 'deep'])
     .optional()
     .default('summary')
-    .describe('summary = metadata only; standard = metadata + languages + tree; deep = metadata + languages + tree + README'),
+    .describe('summary = metadata only; standard = metadata + languages + top-level file tree; deep = metadata + languages + README + a two-level file tree'),
   max_readme_chars: z
     .number()
     .int()

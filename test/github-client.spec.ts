@@ -376,3 +376,52 @@ describe('getRecentWork', () => {
   });
 });
 
+
+describe('getRepoDetail file tree', () => {
+  const top = {
+    tree: [
+      { path: 'README.md', type: 'blob', sha: 'r1' },
+      { path: 'src', type: 'tree', sha: 'src-sha' },
+      { path: 'test', type: 'tree', sha: 'test-sha' }
+    ]
+  };
+  const subtrees: Record<string, unknown> = {
+    'src-sha': { tree: [{ path: 'index.ts', type: 'blob', sha: 'i1' }, { path: 'lib', type: 'tree', sha: 'l1' }] },
+    'test-sha': { tree: [{ path: 'a.spec.ts', type: 'blob', sha: 't1' }] }
+  };
+
+  function treeFetch() {
+    return vi.fn(async (input: string) => {
+      const url = String(input);
+      if (url.endsWith(`/repos/${USER}/demo`)) return graphqlResponse({ name: 'demo', full_name: `${USER}/demo` });
+      if (url.endsWith('/languages')) return graphqlResponse({ TypeScript: 100 });
+      if (url.endsWith('/readme')) return new Response('# demo', { status: 200 });
+      if (url.includes('recursive')) throw new Error('the tree must never be fetched recursively');
+      if (url.endsWith('/git/trees/HEAD')) return graphqlResponse(top);
+      const sha = url.split('/git/trees/')[1];
+      if (sha && subtrees[sha]) return graphqlResponse(subtrees[sha]);
+      throw new Error(`unexpected fetch ${url}`);
+    });
+  }
+
+  it('returns only the top level for standard, with folders marked by a slash', async () => {
+    const fetchFn = treeFetch();
+    const detail = await createGitHubClient({ username: USER, fetchFn: fetchFn as unknown as typeof fetch })
+      .getRepoDetail({ repo: 'demo', owner: USER, detailLevel: 'standard' });
+    expect(detail.tree).toEqual(['README.md', 'src/', 'test/']);
+    expect(fetchFn.mock.calls.some(([u]) => String(u).includes('src-sha'))).toBe(false);
+  });
+
+  it('opens one more level of folders for deep, without a recursive fetch', async () => {
+    const fetchFn = treeFetch();
+    const detail = await createGitHubClient({ username: USER, fetchFn: fetchFn as unknown as typeof fetch })
+      .getRepoDetail({ repo: 'demo', owner: USER, detailLevel: 'deep' });
+    expect(detail.tree).toEqual(['README.md', 'src/', 'src/index.ts', 'src/lib/', 'test/', 'test/a.spec.ts']);
+  });
+
+  it('still honours max_tree_entries', async () => {
+    const detail = await createGitHubClient({ username: USER, fetchFn: treeFetch() as unknown as typeof fetch })
+      .getRepoDetail({ repo: 'demo', owner: USER, detailLevel: 'deep', maxTreeEntries: 2 });
+    expect(detail.tree).toEqual(['README.md', 'src/']);
+  });
+});

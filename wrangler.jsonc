@@ -23,7 +23,11 @@
 	],
 	"assets": {
 		"directory": "./frontend",
-		"not_found_handling": "single-page-application"
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		// Pages go through the Worker so it can fill in personal details from src/config.ts (see src/site-pages.ts).
+		// Plain static files skip it.
+		"run_worker_first": ["/*", "!/app.js", "!/styles.css"]
 	},
 	/**
 	 * Smart Placement

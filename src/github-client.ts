@@ -507,6 +507,39 @@ async function fetchRecentWork(username: string, githubToken?: string, fetchFn: 
   return { username, reading_guide: READING_GUIDE, recentWork: recent, externalActivity, pullRequests };
 }
 
+type GitTreeEntry = { path: string; type: string; sha: string };
+
+// A recursive tree is the whole repo (torvalds/linux is ~17 MB from GitHub), so the tree is depth-limited instead:
+// depth 1 is the top-level listing, depth 2 also opens the first few top-level folders.
+// Folders end in "/". Each subtree costs a fetch plus KV calls against the 50-subrequest limit, hence the small cap.
+const MAX_SUBTREES = 8;
+
+async function fetchTreePaths(owner: string, repo: string, depth: 1 | 2, base: GithubFetchOptions): Promise<string[]> {
+  const top = await githubFetch<{ tree?: GitTreeEntry[] }>(`/repos/${owner}/${repo}/git/trees/HEAD`, {
+    ...base,
+    cacheKey: githubCacheKey('tree', owner, repo)
+  });
+  const entries = top.tree ?? [];
+  const label = (entry: GitTreeEntry, prefix = '') => `${prefix}${entry.path}${entry.type === 'tree' ? '/' : ''}`;
+  if (depth === 1) return entries.map((entry) => label(entry));
+
+  const opened = entries.filter((entry) => entry.type === 'tree').slice(0, MAX_SUBTREES);
+  const children = new Map(
+    await Promise.all(
+      opened.map(async (dir) => {
+        // A tree's sha pins its contents, so the sha is a safe cache key.
+        const sub = await githubFetch<{ tree?: GitTreeEntry[] }>(`/repos/${owner}/${repo}/git/trees/${dir.sha}`, {
+          ...base,
+          cacheKey: githubCacheKey('subtree', owner, repo, dir.sha)
+        }).catch(() => ({ tree: [] as GitTreeEntry[] }));
+        return [dir.path, (sub.tree ?? []).map((child) => label(child, `${dir.path}/`))] as const;
+      })
+    )
+  );
+
+  return entries.flatMap((entry) => [label(entry), ...(entry.type === 'tree' ? children.get(entry.path) ?? [] : [])]);
+}
+
 async function fetchRepoDetail(options: RepoDetailOptions, base: GithubFetchOptions): Promise<RepoDetail> {
   const { repo, owner, detailLevel = 'summary', maxReadmeChars, maxTreeEntries } = options;
   const includeLanguages = detailLevel !== 'summary';
@@ -570,11 +603,8 @@ async function fetchRepoDetail(options: RepoDetailOptions, base: GithubFetchOpti
       : Promise.resolve(null),
 
     includeTree
-      ? githubFetch<any>(`/repos/${ownerName}/${repoName}/git/trees/HEAD?recursive=0`, { ...base, cacheKey: githubCacheKey('tree', ownerName, repoName) })
-          .then((treeResp) => {
-            const paths = treeResp?.tree?.map((f: any) => f.path) ?? [];
-            return (typeof maxTreeEntries === 'number' && maxTreeEntries > 0) ? paths.slice(0, maxTreeEntries) : paths;
-          })
+      ? fetchTreePaths(ownerName, repoName, detailLevel === 'deep' ? 2 : 1, base)
+          .then((paths) => (typeof maxTreeEntries === 'number' && maxTreeEntries > 0) ? paths.slice(0, maxTreeEntries) : paths)
           .catch((err) => { console.warn('Could not fetch repo tree', err); return [] as string[]; })
       : Promise.resolve([] as string[]),
   ]);

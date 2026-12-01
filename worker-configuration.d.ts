@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	CACHE_KV: KVNamespace;
 	GITHUB_TOKEN: string;
+	ASSETS: Fetcher;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { appConfig } from './config';
 import { getToolCatalog, registerTools } from './tools';
+import { personalizePage, renderLlmsTxt } from './site-pages';
 
 type Env = {
   GITHUB_USER: string;
@@ -15,12 +16,12 @@ type Env = {
 
 const app = new Hono<{ Bindings: Env }>();
 
-// CORS: allow two production origins and any localhost port for local dev
+// CORS: allow the configured site origins and any localhost port for local dev
 app.use('*',
   cors({
     origin: (origin) => {
       if (!origin) return null;
-      if (appConfig.cors.origins.includes(origin as (typeof appConfig.cors.origins)[number])) return origin;
+      if (appConfig.cors.origins.includes(origin)) return origin;
       if (appConfig.cors.localhostOriginPattern.test(origin)) return origin;
       return null;
     },
@@ -59,11 +60,15 @@ app.all('/mcp', async (c) => {
   return transport.handleRequest(c.req.raw);
 });
 
-app.get('*', (c) => {
+app.get('/llms.txt', (c) =>
+  c.text(renderLlmsTxt(new URL(c.req.url).origin), 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+);
+
+app.get('*', async (c) => {
   const assets = c.env?.ASSETS;
 
   if (assets && typeof assets.fetch === 'function') {
-    return assets.fetch(c.req.raw);
+    return personalizePage(await assets.fetch(c.req.raw));
   }
 
   return new Response(

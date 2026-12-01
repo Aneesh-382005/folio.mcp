@@ -1,14 +1,29 @@
 const githubUsername = 'Aneesh-382005';
 const displayName = 'Aneesh Grover';
-const portfolioUrl = 'https://www.aneeshgrover.me/';
-const resumeUrl = 'https://www.aneeshgrover.me/Aneesh_Grover_Resume.pdf';
+// The GitHub repo this server's code lives in (linked from the site and llms.txt).
+const sourceRepo = 'folio.mcp';
+// Your domains. The first one is used for links; every one listed is allowed by CORS.
+// Switching domains: put the new one first and keep the old one until clients have moved over.
+const siteDomains = ['aneeshgrover.me'];
+// Subdomains of each domain that may call the server from a browser.
+const siteSubdomains = ['mcp', 'www', 'devlog'];
+
+const primaryDomain = siteDomains[0];
+const portfolioUrl = `https://www.${primaryDomain}/`;
+const resumeUrl = `https://www.${primaryDomain}/Aneesh_Grover_Resume.pdf`;
 const linkedinUrl = 'https://www.linkedin.com/in/aneesh-grover/';
-const siteOrigins = ['https://mcp.aneeshgrover.me', 'https://www.aneeshgrover.me'] as const;
+const siteOrigins: readonly string[] = siteDomains.flatMap((domain) => siteSubdomains.map((sub) => `https://${sub}.${domain}`));
 
 export const appConfig = {
   cors: {
     origins: siteOrigins,
     localhostOriginPattern: /^http:\/\/localhost:\d+$/
+  },
+  site: {
+    // Used by the Worker to fill in frontend/index.html and to build /llms.txt.
+    portfolioUrl,
+    portfolioLabel: primaryDomain,
+    sourceUrl: `https://github.com/${githubUsername}/${sourceRepo}`
   },
   contact: {
     inboxEmail: 'aneesh.grover03@gmail.com',
@@ -50,7 +65,7 @@ export const appConfig = {
     getRepoDetail: {
       title: 'Repo Detail',
       description:
-        `Use this tool to inspect one specific public repository for ${displayName} (${githubUsername}). Choose detail_level based on how much context you need: summary for metadata only, standard for metadata plus languages and file tree, and deep for everything including README. Optional max_readme_chars and max_tree_entries can cap response size. Returns repository metadata, README when requested, languages, topics, stars, forks, open issues, last push time, file tree, and a machine-readable summary for deeper project analysis.`
+        `Use this tool to inspect one specific public repository for ${displayName} (${githubUsername}). Choose detail_level based on how much context you need: summary for metadata only, standard for metadata plus languages and the top-level file tree, and deep for everything including README and a second level of folders. Folders in the tree end with a slash. Optional max_readme_chars and max_tree_entries can cap response size. Returns repository metadata, README when requested, languages, topics, stars, forks, open issues, last push time, file tree, and a machine-readable summary for deeper project analysis.`
       ,
       returns: 'Repository metadata plus optional languages, tree, and README content.',
       exampleInput: {
