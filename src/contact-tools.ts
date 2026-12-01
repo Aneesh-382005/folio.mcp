@@ -1,12 +1,10 @@
 import * as z from 'zod/v4';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { appConfig } from './config';
+import { BUCKET_CAPACITY, REFILL_MS, type RateLimiter } from './rate-limiter';
 import { ToolError, registerTool } from './tool-result';
 
 const resendApiUrl = 'https://api.resend.com/emails';
-const rateLimitKeyPrefix = 'ratelimit:send:';
-const rateLimitWindowSeconds = 24 * 60 * 60;
-const rateLimitMaxSends = 3;
 
 const sendMessageSchema = {
   sender_name: z.string().min(1).max(120).describe('Who is reaching out.'),
@@ -21,14 +19,9 @@ const sendMessageSchema = {
 };
 
 type RegisterContactToolsOptions = {
-  cacheKv?: KVNamespace;
+  rateLimiter?: DurableObjectNamespace<RateLimiter>;
   resendApiKey?: string;
   request: Request;
-};
-
-type RateLimitRecord = {
-  count: number;
-  resetAt: number;
 };
 
 type SendMessageInput = {
@@ -39,7 +32,7 @@ type SendMessageInput = {
 };
 
 type SendMessageDependencies = {
-  cacheKv?: KVNamespace;
+  rateLimiter?: DurableObjectNamespace<RateLimiter>;
   resendApiKey?: string;
   request: Request;
   fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
@@ -54,10 +47,17 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-export function getClientIp(request: Request) {
-  const connectingIp = request.headers.get('cf-connecting-ip');
-  if (connectingIp) return connectingIp.trim();
-  return 'unknown';
+// IPv6 is keyed by /64: one host usually controls the whole block and could rotate addresses within it.
+export function rateLimitKey(request: Request) {
+  const ip = request.headers.get('cf-connecting-ip')?.trim().toLowerCase();
+  if (!ip) return 'unknown';
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+
+  const [head, tail = ''] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = ip.includes('::') ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
 function buildEmailTextBody(input: SendMessageInput) {
@@ -97,80 +97,18 @@ function buildEmailHtmlBody(input: SendMessageInput) {
   `.trim();
 }
 
-async function readRateLimitRecord(cacheKv: KVNamespace | undefined, key: string) {
-  if (!cacheKv) return null;
-
-  const record = await cacheKv.get(key, 'json');
-  if (!record || typeof record !== 'object') return null;
-
-  const candidate = record as Partial<RateLimitRecord>;
-  if (typeof candidate.count !== 'number' || typeof candidate.resetAt !== 'number') return null;
-
-  return candidate as RateLimitRecord;
-}
-
-async function enforceRateLimit(cacheKv: KVNamespace | undefined, ip: string): Promise<{ allowed: true } | { allowed: false; resetAt: number }> {
-  if (!cacheKv) {
-    return { allowed: true };
-  }
-
-  const key = `${rateLimitKeyPrefix}${ip}`;
-  const now = Date.now();
-  const existing = await readRateLimitRecord(cacheKv, key);
-
-  if (!existing) {
-    const initialRecord: RateLimitRecord = {
-      count: 1,
-      resetAt: now + rateLimitWindowSeconds * 1000
-    };
-
-    await cacheKv.put(key, JSON.stringify(initialRecord), {
-      expiration: Math.ceil(initialRecord.resetAt / 1000)
-    });
-
-    return { allowed: true };
-  }
-
-  if (existing.resetAt <= now) {
-    const resetRecord: RateLimitRecord = {
-      count: 1,
-      resetAt: now + rateLimitWindowSeconds * 1000
-    };
-
-    await cacheKv.put(key, JSON.stringify(resetRecord), {
-      expiration: Math.ceil(resetRecord.resetAt / 1000)
-    });
-
-    return { allowed: true };
-  }
-
-  if (existing.count >= rateLimitMaxSends) {
-    return { allowed: false, resetAt: existing.resetAt };
-  }
-
-  const updatedRecord: RateLimitRecord = {
-    count: existing.count + 1,
-    resetAt: existing.resetAt
-  };
-
-  await cacheKv.put(key, JSON.stringify(updatedRecord), {
-    expiration: Math.ceil(existing.resetAt / 1000)
-  });
-
-  return { allowed: true };
-}
-
 export async function sendMessageViaResend(input: SendMessageInput, dependencies: SendMessageDependencies): Promise<Record<string, unknown>> {
   const resendApiKey = dependencies.resendApiKey?.trim();
   if (!resendApiKey) {
     throw new ToolError('Email delivery is not configured right now because RESEND_API_KEY is missing.');
   }
 
-  const ip = getClientIp(dependencies.request);
-  const rateLimit = await enforceRateLimit(dependencies.cacheKv, ip);
-  if (!rateLimit.allowed) {
-    const resetAt = new Date(rateLimit.resetAt).toISOString();
-    throw new ToolError(`Rate limit exceeded. This IP can send at most ${rateLimitMaxSends} messages per 24 hours. Try again after ${resetAt}.`);
+  const retryAt = await dependencies.rateLimiter?.getByName(rateLimitKey(dependencies.request)).take();
+  if (retryAt) {
+    throw new ToolError(
+      `Rate limit exceeded. Each network can send ${BUCKET_CAPACITY} messages at once, then one every ${REFILL_MS / 3_600_000} hours. ` +
+        `Try again after ${new Date(retryAt).toISOString()}.`
+    );
   }
 
   const subject = `folio.mcp message from ${input.sender_name}`;
@@ -230,7 +168,7 @@ export function registerContactTools(server: McpServer, options: RegisterContact
           reply_to_email
         },
         {
-          cacheKv: options.cacheKv,
+          rateLimiter: options.rateLimiter,
           resendApiKey: options.resendApiKey,
           request: options.request
         }

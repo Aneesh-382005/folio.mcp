@@ -21,6 +21,10 @@
 			"preview_id": "b51360f3d9ae48d6913af2e4b25b334d"
 		}
 	],
+	"durable_objects": {
+		"bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
 	"assets": {
 		"directory": "./frontend",
 		"binding": "ASSETS",

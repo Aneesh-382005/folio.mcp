@@ -1,38 +1,10 @@
+import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { sendMessageViaResend } from '../src/contact-tools.js';
 import { appConfig } from '../src/config';
 
-type StoredValue = {
-  value: string;
-  expiration?: number;
-};
-
-class MockKv {
-  private store = new Map<string, StoredValue>();
-
-  async get(key: string, type?: 'json') {
-    const entry = this.store.get(key);
-    if (!entry) return null;
-    if (entry.expiration && entry.expiration <= Date.now() / 1000) {
-      this.store.delete(key);
-      return null;
-    }
-
-    if (type === 'json') {
-      return JSON.parse(entry.value);
-    }
-
-    return entry.value;
-  }
-
-  async put(key: string, value: string, options?: { expiration?: number }) {
-    this.store.set(key, { value, expiration: options?.expiration });
-  }
-}
-
 describe('sendMessageViaResend', () => {
   it('sends a formatted email and returns a success result', async () => {
-    const cacheKv = new MockKv() as unknown as KVNamespace;
     const fetchFn = vi.fn(
       async (_input: string, _init?: RequestInit) => new Response(JSON.stringify({ id: 'email_123' }), { status: 200 })
     );
@@ -50,7 +22,7 @@ describe('sendMessageViaResend', () => {
         reply_to_email: 'jordan@example.com'
       },
       {
-        cacheKv,
+        rateLimiter: env.RATE_LIMITER,
         resendApiKey: 'test-key',
         request,
         fetchFn
@@ -82,7 +54,6 @@ describe('sendMessageViaResend', () => {
   });
 
   it('does not include reply_to when optional email is omitted', async () => {
-    const cacheKv = new MockKv() as unknown as KVNamespace;
     const fetchFn = vi.fn(
       async (_input: string, _init?: RequestInit) => new Response(JSON.stringify({ id: 'email_124' }), { status: 200 })
     );
@@ -98,7 +69,7 @@ describe('sendMessageViaResend', () => {
         message: 'No email provided intentionally.'
       },
       {
-        cacheKv,
+        rateLimiter: env.RATE_LIMITER,
         resendApiKey: 'test-key',
         request,
         fetchFn
@@ -118,7 +89,6 @@ describe('sendMessageViaResend', () => {
   });
 
   it('returns a graceful error after the third send from the same IP', async () => {
-    const cacheKv = new MockKv() as unknown as KVNamespace;
     const fetchFn = vi.fn(
       async (_input: string, _init?: RequestInit) => new Response(JSON.stringify({ id: 'email_123' }), { status: 200 })
     );
@@ -135,7 +105,7 @@ describe('sendMessageViaResend', () => {
           message: 'Hello there.'
         },
         {
-          cacheKv,
+          rateLimiter: env.RATE_LIMITER,
           resendApiKey: 'test-key',
           request,
           fetchFn
@@ -151,7 +121,7 @@ describe('sendMessageViaResend', () => {
         message: 'This should be blocked.'
       },
       {
-        cacheKv,
+        rateLimiter: env.RATE_LIMITER,
         resendApiKey: 'test-key',
         request,
         fetchFn
@@ -163,7 +133,6 @@ describe('sendMessageViaResend', () => {
   });
 
   it('returns a graceful error when Resend responds with a failure', async () => {
-    const cacheKv = new MockKv() as unknown as KVNamespace;
     const fetchFn = vi.fn(
       async (_input: string, _init?: RequestInit) => new Response(JSON.stringify({ error: 'bad request' }), { status: 400 })
     );
@@ -179,7 +148,7 @@ describe('sendMessageViaResend', () => {
         message: 'Test failure path.'
       },
       {
-        cacheKv,
+        rateLimiter: env.RATE_LIMITER,
         resendApiKey: 'test-key',
         request,
         fetchFn

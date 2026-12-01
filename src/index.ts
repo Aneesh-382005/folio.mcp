@@ -3,14 +3,18 @@ import { cors } from 'hono/cors';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { appConfig } from './config';
+import type { RateLimiter } from './rate-limiter';
 import { getToolCatalog, registerTools } from './tools';
 import { personalizePage, renderLlmsTxt } from './site-pages';
+
+export { RateLimiter } from './rate-limiter';
 
 type Env = {
   GITHUB_USER: string;
   GITHUB_TOKEN?: string;
   RESEND_API_KEY?: string;
   CACHE_KV: KVNamespace;
+  RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   ASSETS: Fetcher;
 };
 
@@ -51,6 +55,7 @@ app.all('/mcp', async (c) => {
     githubUser: c.env.GITHUB_USER,
     githubToken: c.env.GITHUB_TOKEN,
     cacheKv: c.env.CACHE_KV,
+    rateLimiter: c.env.RATE_LIMITER,
     resendApiKey: c.env.RESEND_API_KEY,
     request: c.req.raw
   });

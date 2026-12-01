@@ -4,12 +4,14 @@ import { appConfig } from './config';
 import { registerContactTools } from './contact-tools.js';
 import { createGitHubClient } from './github-client';
 import { createProfileClient } from './profile-client';
+import type { RateLimiter } from './rate-limiter';
 import { registerTool } from './tool-result';
 
 type RegisterToolsOptions = {
   githubUser?: string;
   githubToken?: string;
   cacheKv?: KVNamespace;
+  rateLimiter?: DurableObjectNamespace<RateLimiter>;
   resendApiKey?: string;
   request?: Request;
 };
@@ -55,7 +57,7 @@ export function registerTools(server: McpServer, options: RegisterToolsOptions =
 
   if (options.request) {
     registerContactTools(server, {
-      cacheKv: options.cacheKv,
+      rateLimiter: options.rateLimiter,
       request: options.request,
       resendApiKey: options.resendApiKey
     });
