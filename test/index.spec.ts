@@ -55,6 +55,8 @@ describe('folio-mcp worker', () => {
 			expect((await preflight(origin)).headers.get('Access-Control-Allow-Origin')).toBe(origin);
 		}
 		expect((await preflight('http://localhost:4321')).headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:4321');
+		expect((await preflight('http://127.0.0.1:4321')).headers.get('Access-Control-Allow-Origin')).toBe('http://127.0.0.1:4321');
+		expect((await preflight('http://127.0.0.1.evil.example:4321')).headers.get('Access-Control-Allow-Origin')).toBeNull();
 		expect((await preflight('https://evil.example')).headers.get('Access-Control-Allow-Origin')).toBeNull();
 	});
 

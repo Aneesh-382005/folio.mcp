@@ -17,7 +17,7 @@ const siteOrigins: readonly string[] = siteDomains.flatMap((domain) => siteSubdo
 export const appConfig = {
   cors: {
     origins: siteOrigins,
-    localhostOriginPattern: /^http:\/\/localhost:\d+$/
+    localhostOriginPattern: /^http:\/\/(localhost|127\.0\.0\.1):\d+$/
   },
   site: {
     // Used by the Worker to fill in frontend/index.html and to build /llms.txt.
