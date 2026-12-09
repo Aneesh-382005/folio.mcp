@@ -98,7 +98,7 @@ export const appConfig = {
     sendMessage: {
       title: 'Send Message',
       description:
-        `Use this tool only when the user explicitly wants to send ${displayName} a message from folio.mcp. Collect sender_name and message, plus optional context. Ask for reply_to_email only if the human intentionally wants a response by email. The message body must be 1000 characters or fewer, and this tool is for short contact requests, collaboration notes, or introductions.`,
+        `Use this tool only when the user explicitly wants to send ${displayName} a message from folio.mcp. Collect sender_name and message, plus optional context. reply_to_email is optional, but without it ${displayName} cannot reply: tell the user this before sending, and include an email only if they give one. The message body must be 1000 characters or fewer, and this tool is for short contact requests, collaboration notes, or introductions.`,
       returns: 'A success confirmation when the email is sent, or a graceful MCP error result when rate limited or when Resend fails.',
       exampleInput: {
         sender_name: 'Jordan Lee',

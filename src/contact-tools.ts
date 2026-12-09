@@ -145,7 +145,9 @@ export async function sendMessageViaResend(input: SendMessageInput, dependencies
 
   return {
     success: true,
-    message: `Message sent to ${appConfig.profile.name} from ${input.sender_name}.`,
+    message:
+      `Message sent to ${appConfig.profile.name} from ${input.sender_name}.` +
+      (input.reply_to_email ? '' : ` No reply email was included, so ${appConfig.profile.name} can't reply.`),
     messageId: responseBody?.id ?? null,
     recipient: appConfig.contact.inboxEmail,
     sender_name: input.sender_name,

@@ -76,7 +76,7 @@ describe('sendMessageViaResend', () => {
       }
     );
 
-    expect(result.isError).toBeFalsy();
+    expect(result.message).toContain(`No reply email was included, so ${appConfig.profile.name} can't reply.`);
 
     const firstCall = fetchFn.mock.calls[0];
     const requestInit = firstCall?.[1];
